@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custody — chain of custody for agent decisions</title>
+<meta name="description" content="Five agents decide a purchase. Meko remembers. An auditor who has never seen the system can explain any decision in two minutes. Synthetic data.">
+<style>
+:root{--paper:#f4efe4;--sheet:#fbf8f0;--ink:#1d1a14;--faint:#6d6455;--rule:#c9bfa8;--red:#9e2b1f;--teal:#14584f;--amber:#8a5a00;--seal:#2b3a67}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Georgia,'Iowan Old Style',serif}
+.mono,code,button,.tag,.stamp{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+header{border-bottom:3px double var(--ink);padding:22px clamp(16px,4vw,48px) 14px;display:flex;gap:24px;flex-wrap:wrap;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(34px,5vw,58px);letter-spacing:.02em;font-weight:400}h1 b{font-weight:700}
+.sub{max-width:62ch;color:#3c372c;margin:6px 0 0}
+.stamp{border:2px solid var(--red);color:var(--red);padding:8px 12px;transform:rotate(-2deg);font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:transparent;max-width:320px}
+.stamp.live{border-color:var(--teal);color:var(--teal)}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:0;align-items:start}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+section{padding:20px clamp(16px,2.5vw,30px)}
+#docket{border-right:1px solid var(--rule)}#auditor{border-left:1px solid var(--rule);position:sticky;top:0}
+@media(max-width:1100px){#docket,#auditor{border:0;position:static}}
+h2{font-size:13px;letter-spacing:.18em;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace;border-bottom:1px solid var(--ink);padding-bottom:6px;margin:0 0 12px}
+button{cursor:pointer;background:var(--ink);color:var(--paper);border:1px solid var(--ink);padding:9px 13px;font-size:12.5px;letter-spacing:.04em}
+button.ghost{background:transparent;color:var(--ink)}button:hover{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.case{display:block;width:100%;text-align:left;background:transparent;color:var(--ink);border:0;border-bottom:1px dotted var(--rule);padding:7px 2px;font-size:12.5px}
+.case:hover{background:#ece4d2;color:var(--ink)}.case .amt{float:right;color:var(--faint)}
+.case.sel{background:var(--ink);color:var(--paper)}
+.verdict{font-size:11px;letter-spacing:.06em}.APPROVED{color:var(--teal)}.ESCALATED{color:var(--amber)}.REJECTED{color:var(--red)}
+.sel .APPROVED,.sel .ESCALATED,.sel .REJECTED{color:#f0d9a0}
+.chain{position:relative;margin-left:10px;border-left:2px solid var(--ink);padding-left:26px}
+.step{position:relative;background:var(--sheet);border:1px solid var(--rule);padding:14px 16px;margin:0 0 14px}
+.step::before{content:attr(data-seq);position:absolute;left:-42px;top:12px;width:28px;height:28px;border:2px solid var(--ink);border-radius:50%;background:var(--paper);display:grid;place-items:center;font:12px ui-monospace,monospace}
+.agent{font:12px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--seal)}
+.out{font-size:18px;margin:5px 0}.why{color:#423c30;font-size:14.5px}
+.hash{font:11px ui-monospace,monospace;color:var(--faint);word-break:break-all;border-top:1px dotted var(--rule);padding-top:6px;margin-top:8px}
+.tag{display:inline-block;border:1px solid var(--ink);padding:1px 7px;font-size:11px;margin:2px 4px 2px 0}
+.tag.reject{border-color:var(--red);color:var(--red)}.tag.escalate{border-color:var(--amber);color:var(--amber)}
+.evidence{border-left:3px solid var(--red);background:#f3e7dd;padding:8px 12px;margin:8px 0;font-size:14px}
+.evidence.policy{border-color:var(--seal);background:#e7e9f0}
+.big{font-size:clamp(26px,3.4vw,40px);margin:4px 0}
+#explain{white-space:pre-wrap;background:var(--sheet);border:1px solid var(--ink);padding:14px;font-size:15px}
+#timer{font:700 30px ui-monospace,monospace}
+table{border-collapse:collapse;width:100%;font-size:13.5px}td{border-bottom:1px dotted var(--rule);padding:5px 2px}td:last-child{text-align:right;font-family:ui-monospace,monospace}
+.note{font-size:13px;color:var(--faint)}footer{border-top:3px double var(--ink);padding:16px clamp(16px,4vw,48px);font-size:13.5px;color:#423c30}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><b>Custody</b> — chain of custody for agent decisions</h1>
+    <p class="sub">Five agents decide whether a company may buy something. <strong>Meko</strong> is the shared memory, knowledge base, trace and artifact store between them — so a vendor caught lying in March is still known in June, by an agent that was never there. An auditor who has never seen this system should be able to explain any decision in two minutes. Try the timer.</p>
+  </div>
+  <div class="stamp" id="mode">checking context…</div>
+</header>
+
+<main>
+  <section id="docket" aria-label="Case docket">
+    <h2>Docket · 40 synthetic cases</h2>
+    <div class="row">
+      <button id="story">▶ The memory story</button>
+      <button id="all" class="ghost">Run all 40 + measure</button>
+    </div>
+    <p class="note">Every vendor and amount is invented. “The memory story” runs a clean Nimbus case, then the case that catches Nimbus, re-runs the clean one <em>before</em> promotion (nothing changes — private memory is not collective knowledge), and stops at the human gate. Promotion is your explicit click.</p>
+    <div id="gate"></div>
+    <div id="cases"></div>
+    <h2 style="margin-top:22px">Your own case</h2>
+    <p class="note">Judge input, decided by the same agents. Try vendor “Nimbus Hosting” after the memory story.</p>
+    <div class="mono" style="font-size:12.5px;display:grid;gap:6px">
+      <label>Vendor <input id="cuVendor" value="Nimbus Hosting" style="width:100%"></label>
+      <label>Category <input id="cuCategory" value="cloud hosting" style="width:100%"></label>
+      <label>Amount $ <input id="cuAmount" type="number" value="22000" style="width:100%"></label>
+      <label>Budget left $ <input id="cuBudget" type="number" value="200000" style="width:100%"></label>
+      <label>Quotes <input id="cuQuotes" type="number" value="3" style="width:100%"></label>
+      <label>Risk score <input id="cuRisk" type="number" value="38" style="width:100%"></label>
+      <label><input id="cuSecurity" type="checkbox" checked> security review done</label>
+    </div>
+    <div class="row"><button id="custom" class="ghost">Decide my case</button></div>
+  </section>
+
+  <section id="trace" aria-label="Decision trace" aria-live="polite">
+    <h2>Decision trace</h2>
+    <div id="traceBody"><p class="big">No case opened yet.</p>
+    <p>Intake seals the numbers. Policy retrieves the applicable rule text from the knowledge base (empty retrieval fails closed; thresholds are code constants mirrored in those documents). Vendor-Risk asks shared memory what is already known. Budget checks the ceiling. The Approver may not silently overrule anyone. Each turn is hash-chained to the one before it and written to the context store, and the whole audit is kept as an artifact.</p></div>
+  </section>
+
+  <section id="auditor" aria-label="Auditor">
+    <h2>Auditor · reads only the trace</h2>
+    <div id="timer">2:00</div>
+    <div class="row"><button id="explainBtn" class="ghost">Explain this decision</button></div>
+    <div id="explain">Open a case, then ask for the explanation. The clock starts when you do.</div>
+    <h2 style="margin-top:22px">Counterfactual replay</h2>
+    <div class="row">
+      <button id="cfMemory" class="ghost">What if memory were off?</button>
+      <button id="cfV1" class="ghost">What if policy v1 applied?</button>
+      <button id="resume" class="ghost">Crash it, then resume</button>
+      <button id="verify" class="ghost">Verify hash chain</button>
+    </div>
+    <p id="cfOut" class="note">Replay records nothing and changes nothing; it re-decides the same sealed inputs with one thing removed.</p>
+    <h2 style="margin-top:22px">Measured, not claimed</h2>
+    <div id="metrics"><p class="note">Run all 40 to fill this in from the traces of that run.</p></div>
+    <div class="row"><button id="exportAudit" class="ghost">Download aggregate audit report (.md)</button></div>
+  </section>
+</main>
+
+<footer>
+  Deterministic on purpose: an audit you cannot re-run is an anecdote. Rules + retrieval decide; a language model may be plugged in to phrase explanations, never to move a verdict.
+  Synthetic data throughout. The stamp at the top says which context is actually live — a static page runs an offline DEV store and says so; the server with <code>MEKO_MCP_URL</code> and <code>MEKO_API_KEY</code> runs real Meko, local or Cloud.
+</footer>
+<script type="module" src="src/app.mjs"></script>
+</body>
+</html>
