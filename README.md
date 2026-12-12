@@ -34,9 +34,9 @@ knowledge. That gate is the difference between learning and gossip.
 
 ## How Meko is used
 
-One datapack per run. Every capability below except the Cloud-only row was exercised against a real local
-Meko server on 12 Dec 2026, not a mock — but that run predates the fixes
-listed under *Measured*, so its numbers are superseded and not reported here.
+One datapack per run. Every capability below except the Cloud-only row was
+exercised against a real local Meko server on 12 Dec 2026, not a mock,
+including a post-fix re-run of all 40 cases (see *Measured*).
 
 | Meko capability | Tool | What Custody does with it |
 |---|---|---|
@@ -102,7 +102,7 @@ a **hash chain** over trace turns so a quietly edited step is detectable
 Requires Node ≥ 20. No dependencies, nothing to install.
 
 ```bash
-npm test            # 16 tests, offline
+npm test            # 18 tests, offline
 npm start           # http://127.0.0.1:4173 — DEV store unless Meko env is set
 ```
 
@@ -133,51 +133,54 @@ body were not counted. All of those are fixed above, each with a regression test
 in `test/review-fixes.test.mjs`. Numbers from runs before those fixes are
 superseded; we do not report them.
 
-**Current numbers are DEV/offline only** (`npm run metrics`, 12 Dec 2026, this
-code). The Meko re-run is still pending: the build VM had about 1 GiB of RAM
-available at fix time, too little to restart local Meko responsibly, and no
-Cloud account exists yet. `scripts/meko-smoke.mjs` now checks the pre-promotion
-middle state, resume from the stored Meko conversation, and fails on any failed
-call — it is the first thing to run when a Meko server is available, and this
-table gets a Meko column only from that run.
+**Post-fix real Meko run (12 Dec 2026, local open-source Meko
+1.20261210.0 over MCP, `MEKO_SMOKE_ALL=1 npm run meko:smoke`).** The story
+checks passed in Meko itself: PR-018 `APPROVED` → PR-007 finding stored
+privately → PR-018 still `APPROVED` before promotion → human promotes →
+PR-018 `ESCALATED` citing promoted memory (score 0.913) → counterfactual
+memory-off `APPROVED`. Tampering with a verdict or with the case summary on
+the Meko trace breaks the hash chain, resume was rebuilt from the stored
+Meko conversation (5 turns, chain valid), and the auditor explanation was
+built from that trace. That first re-run also caught a real bug — Meko
+returns the conversation bucket of `context_search` as `{hits, thread}`,
+not an array; assuming an array made every case fail closed (V0). Fixed,
+with a regression test, then re-run clean below.
 
-| | DEV offline run (current code) |
-|---|---|
-| Hand-labelled cases correct | 40/40 |
-| Approved / escalated / rejected | 14 / 18 / 8 |
-| Trace turns written (write errors) | 202/202 (0) |
-| Trace completeness (required fields, our definition) | 100% |
-| Hash chains valid (verdict + decision included) | 40/40 |
-| Retrieved payload vs fair stuffing baseline | **−9.1%** (78,825 vs 86,738 chars) |
-| Replay determinism | 40/40 identical decisions *and* step hashes |
-| Cases moved by promoted memory | PR-018, PR-031, PR-034 |
+| | Real local Meko run (current code) | DEV offline run (same code) |
+|---|---|---|
+| Hand-labelled cases correct | 40/40 | 40/40 |
+| Approved / escalated / rejected | 14 / 18 / 8 | 14 / 18 / 8 |
+| Trace turns written (write errors) | 202/202 (0) | 202/202 (0) |
+| Trace completeness (required fields, our definition) | 100% | 100% |
+| Hash chains valid (verdict, decision, case summary included) | 40/40 | 40/40 |
+| Retrieved payload vs fair stuffing baseline | **−19.7%** (69,634 vs 86,738 chars) | −9.1% (78,825 vs 86,738 chars) |
+| MCP calls, 40-case run (failed, median) | 389 (0 failed, 11 ms) | — |
+| Cases moved by promoted memory | PR-018, PR-031, PR-034 | PR-018, PR-031, PR-034 |
+| Replay determinism | — | 40/40 identical decisions *and* step hashes |
 
-Memory story, DEV: PR-018 `APPROVED` → PR-007 finding stored privately →
-PR-018 still `APPROVED` → human promotes → PR-018 `ESCALATED`, citing the
-promoted memory → counterfactual with memory off: `APPROVED`. The memory-off
-control arm misses exactly the **3 downstream** cases (PR-018, PR-031, PR-034);
-the two source cases escalate on their own finding either way.
+Memory story, Meko: as above. The memory-off control arm — same Meko
+adapter, fresh datapack, memory ignored (63 calls, 0 failed) — misses
+exactly the **3 downstream** cases (PR-018, PR-031, PR-034); the two source
+cases escalate on their own finding either way.
 
 The fair baseline is, per case: every policy document + every known audit
 finding + that case's own file with its label removed. On a four-document
-corpus retrieval saves little (−9.1% in DEV, where keyword search returns whole
-documents), and we would rather print that than a flattering number. It is a
-payload size, **not** an LLM bill; no token or cost saving is claimed. MCP call
-counts, when reported from the pending Meko run, include initialize,
-tools/list and the upload POST, count network/HTTP/JSON-RPC/body failures, and
-exclude polling sleeps.
+corpus retrieval saves little (−19.7% in Meko, −9.1% in DEV where keyword
+search returns whole documents), and we would rather print that than a
+flattering number. It is a payload size, **not** an LLM bill; no token or
+cost saving is claimed. MCP call counts include initialize, tools/list and
+the upload POST, count network/HTTP/JSON-RPC/body failures, and exclude
+polling sleeps.
 
 ## Honest limits
 
-- **Meko Cloud is not yet tested.** No Cloud account/key existed when this was
-  built. The same MCP adapter targets `https://mcp.mekodata.ai/mcp`, and
-  self-learning/token-usage calls are gated on the server's `tools/list`, but
-  Cloud behaviour, latency and free-tier quota are unverified until a key
-  exists. The current table above is DEV only; the post-fix Meko run (local or
-  Cloud) is pending, including proof that `conversation_get` returns the turn
-  metadata resume depends on and that the promotion gate holds in Meko, where
-  writer and searcher share an `agent_id` (the engine excludes unpromoted
-  memory whatever search returns, but that is so far proven in DEV).
+- **Meko Cloud is not yet tested.** The same MCP adapter targets
+  `https://mcp.mekodata.ai/mcp`, and self-learning/token-usage calls are
+  gated on the server's `tools/list`, but Cloud behaviour, latency and
+  free-tier quota are unverified; no Cloud key was used for the numbers
+  above. What the local re-run did prove: `conversation_get` returns the
+  turn metadata resume depends on, and the promotion gate holds in Meko
+  where writer and searcher share an `agent_id`.
 - 40 synthetic cases with labels written by the same author as the policy is a
   demonstration that the machinery works, not evidence about real procurement.
   40/40 should be read that way; the interesting number is the 3 downstream
@@ -193,16 +196,16 @@ exclude polling sleeps.
   auto-promotes findings whose synthetic data already says a human verified
   them; the UI story requires an explicit human click. One process, one user:
   no cross-user sharing, self-learning or token-usage call has run yet.
-- Any demo video recorded before these fixes carries superseded numbers and
-  must be re-recorded from a current run.
+- The demo video was re-recorded from the post-fix Meko run above; any
+  earlier recording carries superseded numbers and must not be submitted.
 - No real company, vendor, person or purchase is represented.
 
 ## Tests
 
-`npm test` (16) — labelled set, the promotion gate including the pre-promotion
+`npm test` (18) — labelled set, the promotion gate including the pre-promotion
 middle state, counterfactuals, replay determinism, resume rebuilt from the
 stored conversation by a new engine, tamper evidence for verdict/reasons/
-decision/evidence, the 3-case control arm, policy-version filtering and
+decision/evidence/case-summary, the context_search bucket shape, the 3-case control arm, policy-version filtering and
 fail-closed retrieval, MCP error counting, the static-file allowlist, custom
 cases, the aggregate audit report, and refusal to start the Meko adapter
 without credentials.

@@ -50,7 +50,7 @@ const client = {
     const traces = await local.runAll();
     const c = new Custody(new LocalDevAdapter(), { runLabel: 'control' }); await c.init();
     const control = await c.runAll({ ignoreMemory: true, record: false });
-    return { traces, metrics: await metrics(local, traces), controlMisses: control.filter(t => t.decision !== caseById(t.caseId).expected).map(t => t.caseId) };
+    return { traces, metrics: await metrics(local, traces), controlMode: 'dev-offline', controlMisses: control.filter(t => t.decision !== caseById(t.caseId).expected).map(t => t.caseId) };
   },
 };
 
@@ -126,10 +126,10 @@ $('#all').onclick = () => busy(async () => {
     <tr><td>Trace turns written (of ${m.traceSteps})</td><td>${m.traceTurnsWritten}${m.traceWriteErrors.length ? ` — ${m.traceWriteErrors.length} write errors` : ''}</td></tr>
     <tr><td>Trace completeness (required fields, our definition)</td><td>${m.traceCompletenessPct}%</td></tr>
     <tr><td>Hash chains valid</td><td>${m.hashChainsValid}</td></tr>
-    <tr><td>Retrieved vs fair stuffing baseline</td><td>−${m.payloadReductionPct}%</td></tr>
+    <tr><td>Retrieved vs fair stuffing baseline</td><td>${m.payloadReductionPct >= 0 ? '−' : '+'}${Math.abs(m.payloadReductionPct)}%</td></tr>
     ${r.mekoCalls ? `<tr><td>Meko MCP calls (failed)</td><td>${r.mekoCalls} (${r.mekoFailed})</td></tr>` : ''}
     </table>
-    <p class="note">${esc(m.payloadNote)}<br>Memory-off control arm misses: ${esc((r.controlMisses || []).join(', ') || 'none')} — the downstream cases only promoted shared memory catches (the two source cases escalate on their own finding either way). Synthetic labels, written before the engine; 40 cases is a demonstration, not a benchmark of procurement.</p>`;
+    <p class="note">${esc(m.payloadNote)}<br>Memory-off control arm (same adapter: ${esc(r.controlMode || 'dev-offline')}) misses: ${esc((r.controlMisses || []).join(', ') || 'none')} — the downstream cases only promoted shared memory catches (the two source cases escalate on their own finding either way). Synthetic labels, written before the engine; 40 cases is a demonstration, not a benchmark of procurement.</p>`;
   show({ trace: r.traces.find(t => t.caseId === 'PR-018'), explanation: '' });
   explanation = '';
 });

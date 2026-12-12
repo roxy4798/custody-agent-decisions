@@ -77,10 +77,16 @@ export class Custody {
     const done = new Set(steps.map(s => s.agent));
     const retrievedPayload = [];
 
+    const caseSummary = { id: c.id, department: c.department, category: c.category, vendor: c.vendor, amount: c.amount };
     const step = async (agent, { input, output, reasoning, plan, rules = [], evidence = [], verdict = null }) => {
-      const body = { seq: steps.length + 1, agent, caseId: c.id, policyVersion, input, output, reasoning, rules, evidence, verdict, prevHash };
-      const hash = await sha256Hex(stable(body)); // full body: verdict, rules, evidence included
-      const s = { ...body, hash, at: new Date().toISOString(), recorded: false };
+      // caseSummary is inside every hashed step: explain() reads it, so a
+      // forged top-level vendor/amount must break verification (review
+      // finding). No wall-clock `at` field: it was unhashed and unused, and
+      // hashing it would break replay-identical step hashes; the store's
+      // own turn timestamp remains the record of when.
+      const body = { seq: steps.length + 1, agent, caseId: c.id, caseSummary, policyVersion, input, output, reasoning, rules, evidence, verdict, prevHash };
+      const hash = await sha256Hex(stable(body)); // full body: verdict, rules, evidence, caseSummary included
+      const s = { ...body, hash, recorded: false };
       steps.push(s); prevHash = hash;
       if (verdict) verdicts.push({ agent, ...verdict });
       if (record) {
@@ -231,7 +237,7 @@ export class Custody {
     const trace = {
       caseId: c.id, vendor: c.vendor, decision, reasons, policyVersion, conversationId,
       steps, verdicts, complete: true, mode: this.ctx.mode,
-      caseSummary: { id: c.id, department: c.department, category: c.category, vendor: c.vendor, amount: c.amount },
+      caseSummary: steps[0]?.caseSummary ? { ...steps[0].caseSummary } : { id: c.id, department: c.department, category: c.category, vendor: c.vendor, amount: c.amount },
       retrievedChars: retrievedPayload.join('\n').length,
       // Fair stuffing baseline, per case: every policy document + every known
       // audit finding + THIS case's own file (label removed). An earlier
@@ -269,7 +275,7 @@ export class Custody {
     // Trace only: caseSummary was recorded into the trace at decision time;
     // CASES is never consulted (a custom case that exists nowhere else
     // explains fine, and a test proves it).
-    const c = trace.caseSummary || { department: 'A department', category: 'a purchase', vendor: trace.vendor, amount: 0 };
+    const c = trace.steps?.find(x => x.caseSummary)?.caseSummary || trace.caseSummary || { department: 'A department', category: 'a purchase', vendor: trace.vendor, amount: 0 };
     const memory = trace.steps.flatMap(s => s.evidence || []).filter(e => e.source === 'promoted-memory');
     const lines = [
       `${trace.caseId} — ${c.department} wanted to buy ${c.category} from ${c.vendor} for ${money(c.amount)}. Decision: ${trace.decision}.`,
@@ -292,10 +298,19 @@ export class Custody {
     let prev = 'GENESIS';
     for (const s of trace.steps) {
       if (s.prevHash !== prev) return { ok: false, at: s.seq, why: 'prevHash mismatch' };
-      const { hash, at, recordError, recorded, ...body } = s;
+      const { hash, recordError, recorded, ...body } = s;
       const again = await sha256Hex(stable(body));
       if (again !== hash) return { ok: false, at: s.seq, why: 'step hash mismatch' };
       prev = hash;
+    }
+    const sealedSummary = trace.steps.find(x => x.caseSummary)?.caseSummary;
+    if (sealedSummary) {
+      if (trace.caseSummary && stable(trace.caseSummary) !== stable(sealedSummary))
+        return { ok: false, at: trace.steps[0].seq, why: 'trace caseSummary does not match hashed step caseSummary' };
+      if (trace.vendor && trace.vendor !== sealedSummary.vendor)
+        return { ok: false, at: trace.steps[0].seq, why: 'trace vendor does not match hashed step caseSummary' };
+      if (trace.caseId && trace.caseId !== sealedSummary.id)
+        return { ok: false, at: trace.steps[0].seq, why: 'trace caseId does not match hashed step caseSummary' };
     }
     const approver = trace.steps.find(x => x.agent === 'custody-approver');
     if (approver?.verdict && trace.decision) {

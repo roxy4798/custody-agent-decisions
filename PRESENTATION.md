@@ -1,9 +1,8 @@
 # Custody — presentation (ContextCon, auditability)
 
-Numbers below are from the current DEV run recorded in README.md (12 Dec 2026,
-after the independent-review fixes). The post-fix Meko run is pending — no Meko
-number may go on a slide until that run exists, and any video recorded before
-the fixes carries superseded numbers and must be re-recorded.
+Numbers below are from the post-fix real local-Meko run recorded in README.md
+(12 Dec 2026). Video re-recorded from that run; earlier recordings carry
+superseded numbers and must not be submitted.
 
 1. **The question an auditor actually asks.** Not "was the model smart?" but
    "who decided this, on what evidence, and would it decide the same way
@@ -33,16 +32,17 @@ the fixes carries superseded numbers and must be re-recorded.
    the knowledge bucket), what is Cloud-only, and the honest split: thresholds
    are code constants mirrored in the documents; retrieval supplies cited rule
    text and fails closed when empty.
-8. **Measured (DEV, current code; Meko column pending its re-run).** 40/40
-   hand-labelled synthetic cases, 202/202 trace turns written with 0 write
-   errors, 40/40 hash chains, retrieved payload −9.1% versus a fair stuffing
-   baseline (all policy docs + all findings + the case's own unlabelled file).
-   Memory-off control arm misses exactly the 3 downstream cases — that is the
-   value of promoted shared memory, isolated. Say plainly that an independent
-   review caught flattering numbers here and this is the corrected set.
-9. **Honest limits.** Synthetic, same-author labels, Cloud and the post-fix
-   Meko run not yet done, payload is not an LLM bill, deterministic on purpose,
-   one process and one user so far. Say it before a judge has to ask.
+8. **Measured (real local Meko, current code).** 40/40 hand-labelled synthetic
+   cases, 202/202 trace turns written with 0 write errors, 40/40 hash chains,
+   389 MCP calls with 0 failed (median 11 ms), retrieved payload −19.7% versus
+   a fair stuffing baseline (all policy docs + all findings + the case's own
+   unlabelled file). Memory-off control arm on the same Meko adapter misses
+   exactly the 3 downstream cases — that is the value of promoted shared
+   memory, isolated. Say plainly that an independent review caught flattering
+   numbers here and this is the corrected set.
+9. **Honest limits.** Synthetic, same-author labels, Meko Cloud not yet tested,
+   payload is not an LLM bill, deterministic on purpose, one process and one
+   user so far. Say it before a judge has to ask.
 10. **Where it goes.** Real procurement/approval flows, Cloud datapacks shared
     across teams, self-learning verify on weak searches, an LLM that phrases
     explanations but never moves a verdict.

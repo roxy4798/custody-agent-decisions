@@ -74,10 +74,17 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/run-all') {
         await boot();
         const traces = await engine.runAll();
-        const control = new Custody(new LocalDevAdapter(), { runLabel: 'control' }); await control.init();
+        // Control arm on the SAME adapter kind (review finding: it used to
+        // be DEV even beside live Meko, unlabelled). Fresh datapack/store,
+        // memory ignored; mode is reported and shown in the UI.
+        const controlAdapter = process.env.MEKO_MCP_URL && process.env.MEKO_API_KEY
+          ? new MekoMcpAdapter({ url: process.env.MEKO_MCP_URL, apiKey: process.env.MEKO_API_KEY, datapackName: `custody-control-${Date.now().toString(36)}` })
+          : new LocalDevAdapter();
+        const control = new Custody(controlAdapter, { runLabel: 'control' }); await control.init();
         const controlTraces = await control.runAll({ ignoreMemory: true, record: false });
         return json(res, 200, {
           traces, metrics: await metrics(engine, traces),
+          controlMode: controlAdapter.mode,
           controlMisses: controlTraces.filter(t => t.decision !== caseById(t.caseId).expected).map(t => t.caseId),
           mekoCalls: engine.ctx.calls?.length || 0, mekoFailed: engine.ctx.calls?.filter(c => !c.ok).length || 0, mekoErrors: (engine.ctx.calls || []).filter(c => !c.ok).map(c => `${c.tool}: ${c.error || 'failed'}`),
         });

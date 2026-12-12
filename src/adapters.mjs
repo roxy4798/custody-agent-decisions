@@ -171,9 +171,13 @@ export class MekoMcpAdapter {
   async searchContext({ conversationId, agentId, query, limit = 5 }) {
     const raw = await this.call('context_search', this.#dp({ conversation_id: conversationId, agent_id: agentId, query, limit }));
     const r = raw?.results || {};
+    // Real Meko 1.20261210.0 returns conversation as {hits, thread}, not an
+    // array (verified 12 Dec rerun: assuming an array threw, V0 fail-closed
+    // escalated every case). Accept both shapes for every bucket.
+    const arr = v => Array.isArray(v) ? v : Array.isArray(v?.hits) ? v.hits : [];
     const hits = [
-      ...(r.memory || []).map(m => ({ id: m.id, text: m.memory || m.text || '', score: m.score ?? null, source: 'memory', metadata: m.metadata })),
-      ...(r.knowledge_base || []).map(k => ({
+      ...arr(r.memory).map(m => ({ id: m.id, text: m.memory || m.text || '', score: m.score ?? null, source: 'memory', metadata: m.metadata })),
+      ...arr(r.knowledge_base).map(k => ({
         id: k.metadata_filters?.memory_id || k.id, text: k.chunk_text || k.text || '',
         score: k.rerank_score ?? k.score ?? null,
         source: k.metadata_filters?.source === 'memory' ? 'promoted-memory' : 'knowledge_base',
@@ -181,7 +185,7 @@ export class MekoMcpAdapter {
       })),
       // Conversation bucket kept (it used to be discarded). It is context,
       // never evidence: only promoted memory may move a verdict.
-      ...(r.conversation || []).map(m => ({ id: m.id || m.message_id, text: m.text || m.content || m.output || '', score: m.score ?? null, source: 'conversation' })),
+      ...arr(r.conversation).map(m => ({ id: m.id || m.message_id, text: m.text || m.content || m.output || '', score: m.score ?? null, source: 'conversation' })),
     ];
     return { hits, tokenSavings: raw?.token_savings || null, raw };
   }

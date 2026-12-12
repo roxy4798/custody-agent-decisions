@@ -141,3 +141,32 @@ test('fair baseline: payload metric is recomputed, labels never stuffed', async 
   // Per-case baseline is one case file, not forty: far below the old figure.
   assert.ok(traces.every(t => t.stuffedChars < 4000), 'baseline must not stuff the whole docket');
 });
+
+test('reevaluation: caseSummary/vendor inside hash chain; explain reads sealed summary', async () => {
+  const e = await fresh('summary-hash');
+  const t = await e.runCase(caseById('PR-002'));
+  assert.equal((await e.verifyChain(t)).ok, true);
+  assert.ok(t.steps.every(s => s.caseSummary?.vendor === t.vendor && !('at' in s)));
+  const forgedTop = structuredClone(t);
+  forgedTop.caseSummary.amount = 1; forgedTop.caseSummary.vendor = 'Forged Vendor'; forgedTop.vendor = 'Forged Vendor';
+  assert.equal((await e.verifyChain(forgedTop)).ok, false, 'forged top-level summary must fail');
+  assert.doesNotMatch(e.explain(forgedTop), /Forged Vendor|\$1\b/, 'explain must read the sealed step summary');
+  const forgedStep = structuredClone(t);
+  forgedStep.steps[0].caseSummary.amount = 1;
+  assert.equal((await e.verifyChain(forgedStep)).ok, false, 'forged step summary must fail');
+  const forgedAt = structuredClone(t);
+  forgedAt.steps[0].at = '1970-01-01T00:00:00.000Z';
+  assert.equal((await e.verifyChain(forgedAt)).ok, false, 'injected timestamp must fail');
+});
+
+test('meko rerun: context_search conversation bucket {hits,thread} shape accepted', async () => {
+  const a = new MekoMcpAdapter({ url: 'http://127.0.0.1:7777/mcp', apiKey: 'test', datapackId: 'dp' });
+  a.call = async () => ({ results: {
+    memory: [{ id: 'm1', memory: 'private note', score: 0.5 }],
+    knowledge_base: [{ id: 'k1', chunk_text: 'policy text', metadata_filters: { source: 'memory', memory_id: 'p1' } }],
+    conversation: { hits: [{ message_id: 'c1', text: 'earlier turn' }], thread: [] },
+  } });
+  const { hits } = await a.searchContext({ conversationId: 'x', agentId: 'custody-vendor-risk', query: 'q' });
+  assert.deepEqual(hits.map(h => h.source), ['memory', 'promoted-memory', 'conversation']);
+  assert.equal(hits[1].id, 'p1');
+});
